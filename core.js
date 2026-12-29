@@ -199,7 +199,11 @@
     }
     return { rows: result, duplicates };
   }
-  function dateString(date) {
+  function dateString(date, offsetDays = 0) {
+    if (offsetDays) {
+      date = new Date(date.getTime());
+      date.setDate(date.getDate() + offsetDays);
+    }
     return [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, "0"),
@@ -217,10 +221,16 @@
     const d = new Date(base + "T12:00:00");
     if (Number.isNaN(d.getTime())) throw Error("请选择有效会议日期");
     m = text.match(/(\d{1,2})月(\d{1,2})日/);
-    if (m)
+    if (m) {
+      // Compare calendar days without daylight saving adjustments.
+      const year = d.getFullYear();
+      const meeting = Date.UTC(year, d.getMonth(), d.getDate());
+      const candidate = Date.UTC(year, Number(m[1]) - 1, Number(m[2]));
+      const dueYear = meeting - candidate > 180 * 86400000 ? year + 1 : year;
       return valid(
-        `${d.getFullYear()}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`,
+        String(dueYear) + "-" + m[1].padStart(2, "0") + "-" + m[2].padStart(2, "0"),
       );
+    }
     if (/后天|明天|今天/.test(text)) {
       d.setDate(
         d.getDate() + (/后天/.test(text) ? 2 : /明天/.test(text) ? 1 : 0),
@@ -380,6 +390,7 @@
     normalize,
     reconcile,
     cleanRows,
+    dateString,
     dateIn,
     tasks,
     tokenize,

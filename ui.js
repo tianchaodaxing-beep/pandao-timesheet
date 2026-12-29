@@ -129,8 +129,10 @@
     document.body.append(
       main,
       h("footer", {}, [
-        h("span", { text: "PANDAO · 开源业务工具" }),
-        h("a", { href: "mailto:tianchaodaxing@gmail.com", text: "tianchaodaxing@gmail.com" }),
+        h("span", { class: "license" }, [
+          "个人与非商用免费 · 商用授权联系 ",
+          h("a", { href: "mailto:tianchaodaxing@gmail.com", text: "tianchaodaxing@gmail.com" }),
+        ]),
         h("a", {
           href: meta.repo + "/issues",
           target: "_blank",

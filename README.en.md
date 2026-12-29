@@ -1,6 +1,6 @@
 # Timesheet and service fee calculator
 
-[简体中文](README.md) · English
+[Simplified Chinese](README.md) · English
 
 Record time by person and project, and summarize billable hours and service fees.
 
@@ -10,7 +10,7 @@ Runs locally in your browser. No account or paid API is required. Demo data is f
 
 ## Getting started
 
-Download and extract the ZIP, then open `index.html`. On Windows you can double-click `Start-tool.cmd`. Keep the entire extracted folder together. Click **English** in the header; click **中文** to return to Chinese. Language selection preserves current inputs. Use `?lang=en` for a direct English page.
+Download and extract the ZIP, then open `index.html`. On Windows you can double-click `Start-tool.cmd`. Keep the entire extracted folder together. Click **English** in the header; use the same button to return to Chinese. Language selection preserves current inputs. Use `?lang=en` for a direct English page.
 
 1. Choose one currency.
 2. Enter date, person, project, hours, hourly rate and billable status, or import the template.
@@ -30,7 +30,13 @@ A person's total hours cannot exceed 24 in one day. The tool summarizes entered 
 
 Run `npm test` with Node.js 20 or later. Using the page requires no Node.js installation or runtime dependency.
 
-MIT licensed. Commercial use, modification and redistribution are allowed while retaining the license notice. SheetJS Community Edition 0.20.3 uses Apache-2.0; see `THIRD_PARTY_NOTICES.md` and `vendor/SheetJS-LICENSE`.
+Version 1.0.5 fixes year-end date handling.
+
+Starting with version 1.0.5, the tool is free for personal and non-commercial use. Commercial use requires a separate written license. Contact [tianchaodaxing@gmail.com](mailto:tianchaodaxing@gmail.com).
+
+Version 1.0.4 and earlier releases retain their original MIT license.
+
+See the [license](LICENSE). SheetJS Community Edition 0.20.3 uses Apache-2.0. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Feedback
 
