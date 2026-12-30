@@ -119,6 +119,52 @@
     if (!ok) throw Error("浏览器未允许复制，请手动选中文字复制");
     return true;
   }
+  function licenseLinks(meta) {
+    return [
+      h("span", { class: "license" }, [
+        "个人与非商用免费 · 商用授权联系 ",
+        h("a", { href: "mailto:tianchaodaxing@gmail.com", text: "tianchaodaxing@gmail.com" }),
+      ]),
+      h("a", {
+        href: meta.repo + "/issues",
+        target: "_blank",
+        rel: "noopener",
+        text: "使用反馈与定制需求 ↗",
+      }),
+      h("a", {
+        href: "https://github.com/tianchaodaxing-beep/pandao-open-tools",
+        target: "_blank",
+        rel: "noopener",
+        text: "全部工具 ↗",
+      }),
+    ];
+  }
+  // 左侧导航的仪表盘骨架
+  function shell(meta) {
+    document.title = meta.title + " · PANDAO";
+    clear(document.body);
+    document.body.classList.add("porcelain");
+    const nav = h("nav", { class: "nav", role: "tablist", "aria-label": "主导航" });
+    const title = h("h1"), subtitle = h("p", { class: "subtitle" }), tools = h("div", { class: "tools" });
+    const noticeBox = h("div", { id: "notice", role: "status", "aria-live": "polite", class: "notice" });
+    const content = h("div", { class: "content" }, noticeBox);
+    const app = h("div", { class: "app" }, [
+      h("aside", { class: "sidebar" }, [
+        h("div", { class: "brand" }, [
+          h("span", { class: "logo", "aria-hidden": "true", text: "P" }),
+          h("span", { class: "brand-name", text: "PANDAO" }),
+        ]),
+        nav,
+        h("div", { class: "sidebar-foot" }, licenseLinks(meta)),
+      ]),
+      h("main", { class: "main" }, [
+        h("header", { class: "topbar" }, [h("div", { class: "topbar-title" }, [title, subtitle]), tools]),
+        content,
+      ]),
+    ]);
+    document.body.append(app);
+    return { app, nav, title, subtitle, tools, content, notice: noticeBox };
+  }
   function mount(meta) {
     document.title = meta.title + " · PANDAO";
     clear(document.body);
@@ -161,24 +207,7 @@
       hud,
       h("div", { class: "workspace" }, [input, output]),
     ]);
-    const foot = h("footer", { class: "window-foot" }, [
-      h("span", { class: "license" }, [
-        "个人与非商用免费 · 商用授权联系 ",
-        h("a", { href: "mailto:tianchaodaxing@gmail.com", text: "tianchaodaxing@gmail.com" }),
-      ]),
-      h("a", {
-        href: meta.repo + "/issues",
-        target: "_blank",
-        rel: "noopener",
-        text: "使用反馈与定制需求 ↗",
-      }),
-      h("a", {
-        href: "https://github.com/tianchaodaxing-beep/pandao-open-tools",
-        target: "_blank",
-        rel: "noopener",
-        text: "全部工具 ↗",
-      }),
-    ]);
+    const foot = h("footer", { class: "window-foot" }, licenseLinks(meta));
     const win = h("div", { class: "window" }, [header, body, foot]);
     document.body.append(win);
     return { window: win, header, presets, tools, hud, input, output, notice: noticeBox };
@@ -467,6 +496,7 @@
     panda,
     copyText,
     mount,
+    shell,
     table,
     metrics,
     badge,

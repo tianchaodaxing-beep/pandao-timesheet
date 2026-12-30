@@ -1,179 +1,105 @@
 (function () {
   "use strict";
-  const U = Pandao, E = ToolEditor, P = Planning;
-  const lang = () => (PandaoLang && PandaoLang.language === "en" ? "en" : "zh");
-  const percent = (n) => (n === null || n === undefined ? "—" : n.toFixed(2) + "%");
-  const today = new Date();
-  const day = (offset) => Business.dateString(today, offset);
-
-  const columns = [
-    { label: "日期", key: "date", type: "date" },
-    { label: "人员", key: "person" },
-    { label: "项目", key: "project" },
-    { label: "工时", key: "hours", type: "number", default: 1 },
-    { label: "小时单价", key: "rate", type: "number", default: 0 },
-    { label: "是否计费", key: "billable", default: "是", choices: ["是", "否"] },
-  ];
-
-  const examples = [
-    { date: day(-1), person: "金敏俊", project: "详情页改版", hours: 3.5, rate: 450, billable: "是" },
-    { date: day(-1), person: "朴智妍", project: "详情页改版", hours: 4, rate: 320, billable: "是" },
-    { date: day(0), person: "金敏俊", project: "内部培训", hours: 2, rate: 450, billable: "否" },
-    { date: day(0), person: "朴智妍", project: "广告投放支持", hours: 2.5, rate: 320, billable: "是" },
-  ];
-
+  // 三套示例：人名、客户、项目和数字都是虚构的。工时按最近的工作日排，hours 循环使用，free 是项目里不计费的沟通和返工。
+  const today = new Date(), day = offset => Business.dateString(today, offset), DAYS = 30;
+  const YES = "是", NO = "否", NAMES = { 王磊: "Wang Lei", 陈思远: "Chen Siyuan", 朴智妍: "Park Jiyeon", 金敏俊: "Kim Minjun" };
   const presets = [
     {
-      id: "freelance-usd",
-      label: "自由顾问（美元）",
-      parameters: { currency: "美元" },
-      rows: [
-        { date: day(-2), person: "Alex Rivera", project: "店铺诊断", hours: 6, rate: 85, billable: "是" },
-        { date: day(-1), person: "Alex Rivera", project: "店铺诊断", hours: 4.5, rate: 85, billable: "是" },
-        { date: day(-1), person: "Alex Rivera", project: "内部整理", hours: 1.5, rate: 85, billable: "否" },
-        { date: day(0), person: "Mina Park", project: "商品页优化", hours: 5, rate: 70, billable: "是" },
+      id: "agency", label: ["代运营团队", "Agency"], currency: ["人民币", "CNY"], issuer: ["远帆电商服务", "Yuanfan Commerce Services"],
+      people: { 王磊: [220, 118], 陈思远: [180, 96], 朴智妍: [200, 105], 金敏俊: [240, 130] },
+      projects: [
+        { project: ["详情页改版", "Product page redesign"], client: ["云帆数码", "Yunfan Digital"], hours: 86, amount: 16000 },
+        { project: ["店铺代运营", "Store operations"], client: ["青禾家居", "Qinghe Home"], hours: 120, amount: 25500 },
+        { project: ["广告投放支持", "Ad campaign support"], client: ["拾光服饰", "Shiguang Apparel"], hours: 90, amount: 21000 },
+        { project: ["新品视觉设计", "Launch visuals"], client: ["南枝茶饮", "Nanzhi Tea"], hours: 60, amount: 11000 }
       ],
+      plan: [
+        { person: "王磊", project: 1, hours: [5, 4.5, 6, 5, 5.5] },
+        { person: "陈思远", project: 0, hours: [3, 2, 3.5, 2.5], to: 16 },
+        { person: "朴智妍", project: 0, hours: [2.5, 3, 2, 3.5] },
+        { person: "金敏俊", project: 2, hours: [3, 3.5, 2.5, 3, 2] },
+        { person: "陈思远", project: 3, hours: [3, 2.5, 2], from: 6 },
+        { person: "陈思远", project: 0, hours: [1.5, 1], every: 2, to: 8, free: true },
+        { person: "朴智妍", project: 0, hours: [1], every: 6, from: 3, free: true },
+        { person: "王磊", project: 1, hours: [1], every: 5, from: 2, free: true },
+        { person: "金敏俊", project: 2, hours: [1.5], every: 4, to: 9, free: true },
+        { person: "王磊", project: -1, hours: [2, 2.5], to: 3 },
+        { person: "陈思远", project: -1, hours: [2, 1.5], to: 4 },
+        { person: "朴智妍", project: -1, hours: [3, 2, 1.5], to: 2 },
+        { person: "金敏俊", project: -1, hours: [3, 2], to: 4 },
+        { person: "王磊", project: -1, hours: [1], every: 5, from: 7 },
+        { person: "金敏俊", project: -1, hours: [1.5, 1], every: 4, from: 8 }
+      ]
     },
     {
-      id: "korea-studio-krw",
-      label: "韩国工作室（韩元）",
-      parameters: { currency: "韩元" },
-      rows: [
-        { date: day(-2), person: "金敏俊", project: "详情页改版", hours: 5, rate: 45000, billable: "是" },
-        { date: day(-1), person: "金敏俊", project: "详情页改版", hours: 3.5, rate: 45000, billable: "是" },
-        { date: day(-1), person: "朴智妍", project: "广告投放支持", hours: 4, rate: 40000, billable: "是" },
-        { date: day(0), person: "朴智妍", project: "内部培训", hours: 2, rate: 40000, billable: "否" },
+      id: "studio", label: ["设计工作室", "Studio"], currency: ["韩元", "KRW"], issuer: ["白瓷设计工作室", "Porcelain Studio"],
+      people: { 金敏俊: [48000, 26000], 朴智妍: [42000, 23000], "Mina Park": [55000, 31000] },
+      projects: [
+        { project: ["品牌手册", "Brand guide"], client: ["月光书店", "Moonlight Books"], hours: 70, amount: 3300000 },
+        { project: ["包装改版", "Packaging refresh"], client: ["山茶食品", "Camellia Foods"], hours: 58, amount: 3000000 },
+        { project: ["官网设计", "Website design"], client: ["北岸咖啡", "North Shore Coffee"], hours: 110, amount: 5600000 }
       ],
+      plan: [
+        { person: "金敏俊", project: 0, hours: [3, 2.5, 3.5] },
+        { person: "朴智妍", project: 0, hours: [2, 1.5], from: 3 },
+        { person: "Mina Park", project: 1, hours: [2.5, 2, 3], to: 20 },
+        { person: "朴智妍", project: 2, hours: [3, 2.5, 3.5] },
+        { person: "金敏俊", project: 2, hours: [1.5, 2], every: 2 },
+        { person: "金敏俊", project: 0, hours: [1], every: 4, to: 12, free: true },
+        { person: "Mina Park", project: 1, hours: [1.5, 1], every: 3, to: 9, free: true },
+        { person: "朴智妍", project: 2, hours: [1], every: 5, from: 1, free: true },
+        { person: "Mina Park", project: -1, hours: [2.5, 2], to: 4 },
+        { person: "Mina Park", project: -1, hours: [1.5], every: 4, from: 7 },
+        { person: "金敏俊", project: -1, hours: [1], every: 3 }
+      ]
     },
     {
-      id: "agency-cny",
-      label: "小团队代运营（人民币）",
-      parameters: { currency: "人民币" },
-      rows: [
-        { date: day(-2), person: "王磊", project: "店铺代运营", hours: 7, rate: 220, billable: "是" },
-        { date: day(-1), person: "王磊", project: "店铺代运营", hours: 6, rate: 220, billable: "是" },
-        { date: day(-1), person: "陈思远", project: "视觉设计", hours: 5, rate: 180, billable: "是" },
-        { date: day(0), person: "陈思远", project: "内部会议", hours: 1.5, rate: 180, billable: "否" },
+      id: "consultant", label: ["独立顾问", "Consultant"], currency: ["美元", "USD"], issuer: ["Alex Rivera", "Alex Rivera"],
+      people: { "Alex Rivera": [95, 40], "Mina Park": [70, 38] },
+      projects: [
+        { project: ["店铺诊断", "Store audit"], client: ["Harbor Goods", "Harbor Goods"], hours: 40, amount: 3600 },
+        { project: ["选品顾问", "Sourcing advice"], client: ["Cedar Market", "Cedar Market"], hours: 32, amount: null },
+        { project: ["商品页优化", "Listing optimisation"], client: ["Juniper Outdoor", "Juniper Outdoor"], hours: 80, amount: 6000, basis: "total" }
       ],
-    },
+      plan: [
+        { person: "Alex Rivera", project: 0, hours: [2, 2.5, 1.5] },
+        { person: "Alex Rivera", project: 1, hours: [1.5, 1, 2], from: 2 },
+        { person: "Mina Park", project: 2, hours: [2.5, 3], from: -8 },
+        { person: "Alex Rivera", project: 0, hours: [1], every: 4, to: 8, free: true },
+        { person: "Alex Rivera", project: 1, hours: [0.5], every: 5, from: 3, free: true },
+        { person: "Mina Park", project: 2, hours: [1], every: 6, free: true },
+        { person: "Alex Rivera", project: -1, hours: [2, 1.5], to: 3 },
+        { person: "Alex Rivera", project: -1, hours: [1], every: 4, from: 6 }
+      ]
+    }
   ];
+  const internal = ["内部会议与培训", "Internal meetings and training"];
 
-  const compute = (rows, p, filter) =>
-    P.timesheetAnalysis(rows, { project: (filter && filter.project) || "", person: (filter && filter.person) || "" });
-
-  const exportRows = (v, p) =>
-    v.details.map((r) => ({
-      币种: p.currency,
-      日期: r.date,
-      人员: r.person,
-      项目: r.project,
-      工时: r.hours,
-      小时单价: r.rate,
-      是否计费: r.billable,
-      服务费用: r.amount,
+  function build(id, english) {
+    const p = presets.find(x => x.id === id), t = pair => pair[english ? 1 : 0], who = name => english && NAMES[name] || name, entries = [], work = [];
+    for (let offset = 1 - DAYS - 14; offset <= 0; offset++) {
+      const date = day(offset), week = new Date(date + "T00:00:00Z").getUTCDay();
+      if (week !== 0 && week !== 6) work.push({ date, before: offset < 1 - DAYS });
+    }
+    const zero = work.findIndex(d => !d.before);
+    work.forEach(({ date }, i) => p.plan.forEach(r => {
+      const n = i - zero;
+      if (n < (r.from || 0) || (r.to !== undefined && n > r.to) || (r.every && (n - (r.from || 0)) % r.every)) return;
+      const turn = Math.floor((n - (r.from || 0)) / (r.every || 1)), own = r.project >= 0, billable = own && !r.free;
+      entries.push({ date, person: who(r.person), project: t(own ? p.projects[r.project].project : internal), hours: r.hours[turn % r.hours.length], rate: p.people[r.person][0], billable: billable ? YES : NO });
     }));
-
-  function scopeText(v) {
-    const parts = [];
-    if (v.scope.project) parts.push("项目 " + v.scope.project);
-    if (v.scope.person) parts.push("人员 " + v.scope.person);
-    return parts.length ? parts.join(" · ") : "全部记录";
-  }
-
-  function summary(v, p) {
-    return U.line([
-      ["范围", scopeText(v)],
-      ["总工时", [String(v.hours), " ", "小时"]],
-      ["可计费工时", [String(v.billableHours), " ", "小时"]],
-      ["利用率", percent(v.utilizationRate)],
-      ["合计费用", [U.money(v.amount), " ", p.currency]],
-    ]);
-  }
-
-  function hud(v, p) {
     return {
-      primary: {
-        label: "可计费服务费",
-        value: U.money(v.amount),
-        unit: p.currency,
-        tone: v.tone,
-        badge: v.tone === "healthy" ? "利用率达标" : "利用率偏低",
-        note: ["范围", " ", scopeText(v)],
-        aux: [
-          { label: "可计费 / 总工时", value: [String(v.billableHours), " / ", String(v.hours), " ", "小时"] },
-          { label: "有效平均时薪", value: v.effectiveRate === null ? "—" : U.money(v.effectiveRate) },
-        ],
-      },
-      aux: [
-        { label: "非计费工时", value: String(v.nonBillableHours), unit: "小时", note: "内部会议、培训与整理" },
-        { label: "记录条数", value: String(v.rows), unit: "条", note: "当前筛选范围内的工时记录" },
-      ],
-      dial: { label: "计费利用率", percent: v.utilizationRate || 0, tone: v.tone, decimals: 2 },
-      radar: {
-        label: "RADAR // 工时构成",
-        segments: [
-          { label: "可计费工时", value: v.billableHours, tone: "green" },
-          { label: "内部非计费工时", value: v.nonBillableHours, tone: "gold" },
-        ],
-      },
+      currency: t(p.currency), issuer: t(p.issuer), period: { start: day(1 - DAYS), end: day(0) }, entries,
+      projects: p.projects.map(x => ({ project: t(x.project), client: t(x.client), hours: x.hours, amount: x.amount, warn: 80, basis: x.basis || "period" })),
+      costs: Object.entries(p.people).map(([person, v]) => ({ person: who(person), cost: v[1] }))
     };
   }
 
-  E.workbench({
-    key: "timesheet",
-    title: "工时与服务费用计算器",
-    icon: "◴",
-    category: "PANDAO // AI 工时雷达",
-    description: "记录人员与项目工时，汇总可计费工时、利用率与服务费用。",
+  TimesheetDashboard.start({
+    title: "工时与项目预算",
     repo: "https://github.com/tianchaodaxing-beep/pandao-timesheet",
-    inputTitle: "工时记录",
-    outputTitle: "工时与费用",
-    columns,
-    examples,
-    presets,
-    filters: [
-      { key: "project", label: "按项目筛选" },
-      { key: "person", label: "按人员筛选" },
-    ],
-    parameters: [["币种", "currency", "人民币"]],
-    calculateLabel: "汇总工时费用",
-    exportLabel: "导出工时费用",
-    copyLabel: "复制工时对账单",
-    compute,
-    export: exportRows,
-    copy: (v, p) => P.formatBillingStatement(v, p.currency, lang()),
-    hud,
-    view: (v, p) => [
-      summary(v, p),
-      E.heading("人员汇总"),
-      E.table([
-        { label: "人员", key: "name" },
-        { label: "总工时", key: "hours", number: true },
-        { label: "可计费工时", key: "billableHours", number: true },
-        { label: "非计费工时", key: "nonBillableHours", number: true },
-        { label: "利用率", value: (r) => percent(r.utilizationRate), number: true },
-        { label: "有效时薪", value: (r) => (r.effectiveRate === null ? "—" : U.money(r.effectiveRate)), number: true },
-        { label: "服务费用", value: (r) => U.money(r.amount), number: true },
-      ], v.people),
-      E.heading("项目汇总"),
-      E.table([
-        { label: "项目", key: "name" },
-        { label: "总工时", key: "hours", number: true },
-        { label: "可计费工时", key: "billableHours", number: true },
-        { label: "非计费工时", key: "nonBillableHours", number: true },
-        { label: "利用率", value: (r) => percent(r.utilizationRate), number: true },
-        { label: "服务费用", value: (r) => U.money(r.amount), number: true },
-      ], v.projects),
-      E.heading("工时明细"),
-      E.table([
-        { label: "日期", key: "date" },
-        { label: "人员", key: "person" },
-        { label: "项目", key: "project" },
-        { label: "工时", key: "hours", number: true },
-        { label: "小时单价", value: (r) => U.money(r.rate), number: true },
-        { label: "是否计费", key: "billable" },
-        { label: "服务费用", value: (r) => U.money(r.amount), number: true },
-      ], v.details),
-    ],
+    today: day(0),
+    presets: presets.map(p => ({ id: p.id, label: p.label })),
+    build
   });
 })();
