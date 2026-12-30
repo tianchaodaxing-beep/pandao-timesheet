@@ -11,12 +11,10 @@
       else if (v !== false && v !== null && v !== undefined)
         node.setAttribute(k, String(v));
     }
-    for (const child of [].concat(children)) {
+    for (const child of [].concat(children).flat(Infinity)) {
       if (child !== null && child !== undefined)
         node.append(
-          child instanceof Node
-            ? child
-            : document.createTextNode(String(child)),
+          child instanceof Node ? child : document.createTextNode(String(child)),
         );
     }
     if (!attrs.raw && root.PandaoLang) root.PandaoLang.apply(node);
@@ -50,10 +48,7 @@
           step: type === "number" ? "any" : null,
         });
     input.value = value;
-    const wrap = h("label", { class: "field" }, [
-      h("span", { text: label }),
-      input,
-    ]);
+    const wrap = h("label", { class: "field" }, [h("span", { text: label }), input]);
     return { wrap, input };
   }
   function button(text, fn, primary = false) {
@@ -69,6 +64,7 @@
   }
   function notice(message, error = false) {
     const n = document.querySelector("#notice");
+    if (!n) return;
     n.textContent = message;
     n.className = "notice show" + (error ? " error" : "");
     if (error) n.scrollIntoView({ block: "nearest" });
@@ -86,72 +82,112 @@
       }
     };
   }
-  function source(text) {
-    document.querySelector("#source").textContent = text;
+  function source(text, options = {}) {
+    const el = document.querySelector("#source");
+    const isDemo = options.isDemo === true;
+    if (el) {
+      el.hidden = isDemo;
+      el.textContent = isDemo ? "" : text;
+    }
+  }
+  function panda(className = "panda") {
+    const data = root.PandaoPanda;
+    if (!data) return null;
+    return h("img", { class: className, src: data.dataUri, alt: "", "aria-hidden": "true" });
+  }
+  async function copyText(text) {
+    const value = String(text ?? "");
+    if (!value) throw Error("没有可复制的内容");
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (e) {
+        /* fall through to the selection copy */
+      }
+    }
+    const area = h("textarea", { "aria-hidden": "true" });
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) throw Error("浏览器未允许复制，请手动选中文字复制");
+    return true;
   }
   function mount(meta) {
     document.title = meta.title + " · PANDAO";
     clear(document.body);
-    document.body.append(
-      h("header", { class: "topbar" }, [
-        h("div", { class: "brand", text: "PANDAO 工具" }),
-        h("a", {
-          href: "https://github.com/tianchaodaxing-beep/pandao-open-tools",
-          target: "_blank",
-          rel: "noopener",
-          text: "全部工具 ↗",
-        }),
+    document.body.classList.add("porcelain");
+    const presets = h("nav", { class: "presets", "aria-label": "预设" });
+    const tools = h("div", { class: "tools toolbar" });
+    const hud = h("section", { class: "hud", id: "hud" });
+    const noticeBox = h("div", {
+      id: "notice",
+      role: "status",
+      "aria-live": "polite",
+      class: "notice",
+    });
+    const input = h("div", { class: "input-col" });
+    const output = h("div", { class: "output-col" });
+    const sourceBox = h("div", { class: "source" }, [
+      h("span", { id: "source", hidden: true }),
+      h("span", { class: "tags" }, [
+        h("span", { class: "tag", text: "数据在本机处理" }),
       ]),
-    );
-    const input = h("div", { class: "input-col" }),
-      output = h("div", { class: "output-col" });
-    const main = h("main", { class: "layout" }, [
-      h("div", { class: "intro" }, [
-        h("div", { class: "mark", "aria-hidden": true, text: meta.icon }),
-        h("div", {}, [
+    ]);
+    const header = h("header", { class: "app-top topbar" }, [
+      h("div", { class: "brand" }, [
+        h("span", { class: "logo", "aria-hidden": "true", text: "P" }),
+        h("span", { class: "brand-name", text: "PANDAO" }),
+      ]),
+      presets,
+      tools,
+    ]);
+    const body = h("main", { class: "app-body" }, [
+      h("section", { class: "hero" }, [
+        h("div", { class: "hero-text" }, [
           h("p", { class: "eyebrow", text: meta.category }),
           h("h1", { text: meta.title }),
           h("p", { class: "subtitle", text: meta.description }),
         ]),
+        sourceBox,
       ]),
-      h("div", { class: "source" }, [
-        h("span", { id: "source", text: "演示数据" }),
-        h("span", { class: "tag", text: "数据在本机处理" }),
-      ]),
-      h("div", {
-        id: "notice",
-        role: "status",
-        "aria-live": "polite",
-        class: "notice",
-      }),
+      noticeBox,
+      hud,
       h("div", { class: "workspace" }, [input, output]),
     ]);
-    document.body.append(
-      main,
-      h("footer", {}, [
-        h("span", { class: "license" }, [
-          "个人与非商用免费 · 商用授权联系 ",
-          h("a", { href: "mailto:tianchaodaxing@gmail.com", text: "tianchaodaxing@gmail.com" }),
-        ]),
-        h("a", {
-          href: meta.repo + "/issues",
-          target: "_blank",
-          rel: "noopener",
-          text: "使用反馈与定制需求 ↗",
-        }),
+    const foot = h("footer", { class: "window-foot" }, [
+      h("span", { class: "license" }, [
+        "个人与非商用免费 · 商用授权联系 ",
+        h("a", { href: "mailto:tianchaodaxing@gmail.com", text: "tianchaodaxing@gmail.com" }),
       ]),
-    );
-    return { input, output };
+      h("a", {
+        href: meta.repo + "/issues",
+        target: "_blank",
+        rel: "noopener",
+        text: "使用反馈与定制需求 ↗",
+      }),
+      h("a", {
+        href: "https://github.com/tianchaodaxing-beep/pandao-open-tools",
+        target: "_blank",
+        rel: "noopener",
+        text: "全部工具 ↗",
+      }),
+    ]);
+    const win = h("div", { class: "window" }, [header, body, foot]);
+    document.body.append(win);
+    return { window: win, header, presets, tools, hud, input, output, notice: noticeBox };
   }
   function table(columns, rows) {
     const head = h(
       "thead",
       {},
-      h(
-        "tr",
-        {},
-        columns.map((c) => h("th", { text: c.label || c })),
-      ),
+      h("tr", {}, columns.map((c) => h("th", { text: c.label || c }))),
     );
     const body = h(
       "tbody",
@@ -163,7 +199,7 @@
           columns.map((c) =>
             h("td", {
               raw: !(c.translate || c.key === "status" || c.key === "state" || c.label === "状态" || c.label === "关键任务"),
-              class: c.wrap ? "wrap" : c.number ? "numeric" : "",
+              class: (c.wrap ? "wrap " : "") + (c.number ? "numeric" : ""),
               text:
                 typeof c === "string"
                   ? (row[c] ?? "")
@@ -189,6 +225,109 @@
         ]),
       ),
     );
+  }
+  function badge(text, tone = "healthy") {
+    return h("span", { class: "badge " + tone }, [].concat(text));
+  }
+  function line(pairs) {
+    return h("p", { class: "summary-line" }, pairs.map(([label, value]) =>
+      h("span", { class: "sum-item" }, [
+        h("span", { class: "sum-label", text: label }),
+        h("span", { class: "sum-value" }, [].concat(value)),
+      ]),
+    ));
+  }
+  function kpiPrimary(item) {
+    const tone = item.tone || "healthy";
+    return h("div", { class: "hud-card b-hud-card kpi-primary tone-" + tone }, [
+      h("div", { class: "kpi-main" }, [
+        h("p", { class: "kpi-label", text: item.label }),
+        h("p", { class: "kpi-value" }, [
+          h("span", {}, [].concat(item.value)),
+          item.unit ? h("span", { class: "kpi-unit", text: item.unit }) : null,
+        ]),
+        h("div", { class: "kpi-meta" }, [
+          item.badge ? badge(item.badge, tone) : null,
+          item.note ? h("span", { class: "kpi-note" }, [].concat(item.note)) : null,
+        ]),
+        item.aux && item.aux.length
+          ? h("div", { class: "kpi-aux" }, item.aux.map((a) =>
+              h("div", { class: "kpi-aux-item" }, [
+              h("span", { class: "kpi-aux-label", text: a.label }),
+              h("strong", {}, [].concat(a.value)),
+              ]),
+            ))
+          : null,
+      ]),
+      panda("panda"),
+    ]);
+  }
+  function kpiAux(item) {
+    return h("div", { class: "hud-card b-hud-card kpi-aux-card" }, [
+      h("p", { class: "kpi-label", text: item.label }),
+      h("p", { class: "kpi-aux-value" }, [
+        h("span", {}, [].concat(item.value)),
+        item.unit ? h("span", { class: "kpi-unit", text: item.unit }) : null,
+      ]),
+      item.note ? h("p", { class: "kpi-note" }, [].concat(item.note)) : null,
+    ]);
+  }
+  function dial(item) {
+    const percent = Math.max(0, Math.min(100, Number(item.percent) || 0));
+    const radius = 42, circumference = 2 * Math.PI * radius;
+    const dash = (percent / 100) * circumference;
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("class", "dial-svg");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", String(item.label) + " " + percent.toFixed(1) + "%");
+    const track = document.createElementNS(ns, "circle");
+    track.setAttribute("cx", "50");
+    track.setAttribute("cy", "50");
+    track.setAttribute("r", String(radius));
+    track.setAttribute("class", "dial-track");
+    const value = document.createElementNS(ns, "circle");
+    value.setAttribute("cx", "50");
+    value.setAttribute("cy", "50");
+    value.setAttribute("r", String(radius));
+    value.setAttribute("class", "dial-value tone-" + (item.tone || "healthy"));
+    value.setAttribute("stroke-dasharray", dash.toFixed(2) + " " + circumference.toFixed(2));
+    value.setAttribute("transform", "rotate(-90 50 50)");
+    svg.append(track, value);
+    const figure = h("div", { class: "dial-figure", raw: true });
+    figure.append(svg);
+    return h("div", { class: "hud-card b-hud-card dial-card" }, [
+      figure,
+      h("div", { class: "dial-text" }, [
+        h("p", { class: "kpi-label", text: item.label }),
+        h("p", { class: "dial-value-text", text: percent.toFixed(item.decimals ?? 1) + "%" }),
+        item.note ? h("p", { class: "kpi-note" }, [].concat(item.note)) : null,
+      ]),
+    ]);
+  }
+  function radar(item) {
+    const total = item.segments.reduce((s, x) => s + (Number(x.value) || 0), 0);
+    const bar = h("div", { class: "radar-bar" }, item.segments.filter((s) => Number(s.value) > 0).map((s) =>
+      h("span", {
+        class: "radar-seg tone-" + (s.tone || "blue"),
+        style: "flex:" + Number(s.value) + " 1 0",
+        title: s.label + "：" + s.value,
+      }),
+    ));
+    const legend = h("ul", { class: "radar-legend" }, item.segments.map((s) =>
+      h("li", {}, [
+        h("i", { class: "dot tone-" + (s.tone || "blue") }),
+        h("span", { text: s.label }),
+        h("strong", { text: String(s.value) }),
+      ]),
+    ));
+    return h("div", { class: "hud-card b-hud-card radar-card" }, [
+      h("p", { class: "kpi-label", text: item.label }),
+      bar,
+      legend,
+      total ? null : h("p", { class: "kpi-note", text: "暂无数据" }),
+    ]);
   }
   function number(value, label, min = -Infinity, max = Infinity) {
     if (value === null || value === undefined || String(value).trim() === "")
@@ -263,11 +402,9 @@
     if (!data.length) throw Error("表格没有数据");
     if (data.length > 20001) throw Error("单次最多读取20,000行，请拆分文件");
     const headers = data.shift().map((x) =>
-      String(x)
-        .replace(/^\uFEFF/, "")
-        .trim(),
+      String(x).replace(/^\uFEFF/, "").trim(),
     );
-    if (root.PandaoLang) for (let i=0;i<headers.length;i++) headers[i]=root.PandaoLang.canonicalHeader(headers[i],expectedHeaders);
+    if (root.PandaoLang) for (let i = 0; i < headers.length; i++) headers[i] = root.PandaoLang.canonicalHeader(headers[i], expectedHeaders);
     if (headers.some((x) => !x) || new Set(headers).size !== headers.length)
       throw Error("第一行须为非空且不重复的列名");
     const rows = data
@@ -312,10 +449,7 @@
         notice("已读取 " + data.rows.length + " 行");
       }),
       actions(
-        button(
-          "下载输入模板",
-          run(() => exportRows("输入模板.xlsx", template)),
-        ),
+        button("下载输入模板", run(() => exportRows("输入模板.xlsx", template))),
       ),
     );
     return p;
@@ -330,9 +464,17 @@
     notice,
     run,
     source,
+    panda,
+    copyText,
     mount,
     table,
     metrics,
+    badge,
+    line,
+    kpiPrimary,
+    kpiAux,
+    dial,
+    radar,
     number,
     money,
     values,

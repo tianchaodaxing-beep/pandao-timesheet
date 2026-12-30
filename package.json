@@ -1,8 +1,8 @@
 {
   "name": "pandao-timesheet",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "private": true,
-  "description": "记录人员与项目工时，汇总可计费工时和服务费用。",
+  "description": "记录人员与项目工时，汇总可计费工时、利用率与服务费用。",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "test": "node --test tests/*.test.cjs"

@@ -1,3 +1,15 @@
+# 1.1.0
+
+## 简体中文
+
+补上计费利用率、非计费工时和有效平均时薪；新增按项目与按人员筛选、三套预设、一步撤销、实时重算、工时对账单复制和 A4 打印；界面改为明净白瓷旗舰版式。
+
+## English
+
+Added billable utilization, non-billable hours and the effective hourly rate, plus project and person filters, three presets, one-step undo, live recalculation, a copyable billing statement and A4 printing. The interface uses the light porcelain flagship layout.
+
+Project: Timesheet and service fee calculator.
+
 # 1.0.5
 
 Version 1.0.5 fixes year-end date handling. Sample time entries now use yesterday and today.

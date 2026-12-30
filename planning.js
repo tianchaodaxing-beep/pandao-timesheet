@@ -123,7 +123,7 @@
     const tasks = input.map((r,index)=>{
       const id = name(r.id, "任务编号"), title = name(r.title, "任务名称"), duration = integer(r.duration,"工作天数",1,365);
       if (lookup.has(id)) throw Error("任务编号重复：" + id);
-      const dependencies = String(r.dependencies ?? "").split(/[,，]/).map(v=>v.trim()).filter(Boolean);
+      const dependencies = splitDependencies(r.dependencies);
       if (new Set(dependencies).size!==dependencies.length) throw Error(id + "的前置任务重复");
       const task = { id, title, duration, dependencies, index, children: [], remaining: dependencies.length };
       lookup.set(id,task); return task;
@@ -152,7 +152,7 @@
       if((!excludeWeekends||!weekend)&&!off.has(iso(cursor)))workdays.push(iso(cursor));
       cursor+=DAY;
     }
-    return { duration, start: workdays[0], finish: workdays.at(-1), details: tasks.map(t=>({id:t.id,title:t.title,duration:t.duration,dependencies:t.dependencies.join(","),start:workdays[t.begin],finish:workdays[t.end],offset:t.begin,slack:t.slack,critical:t.slack===0})) };
+    return { duration, start: workdays[0], finish: workdays.at(-1), workdays, details: tasks.map(t=>({id:t.id,title:t.title,duration:t.duration,dependencies:t.dependencies.join(","),start:workdays[t.begin],finish:workdays[t.end],offset:t.begin,slack:t.slack,critical:t.slack===0})) };
   }
   function timesheets(input) {
     rows(input);
@@ -184,5 +184,182 @@
     });
     return {details,totals:{leads:totals.leads,contacted:totals.contacted,quoted:totals.quoted,won:totals.won,amount:money(totals.cents),overallRate:rate(totals.won,totals.leads),averageOrder:totals.won===0?null:round(money(totals.cents)/totals.won)}};
   }
-  return {aging,cashflow,suppliers,schedule,timesheets,funnel,date,month};
+  // ---- v1.1.0 analysis layer -------------------------------------------------
+  function splitDependencies(value) {
+    return String(value ?? "").split(/[,，;；、\s]+/).map(v => v.trim()).filter(Boolean);
+  }
+  function criticalChain(details) {
+    const byId = new Map(details.map(t => [t.id, t]));
+    const critical = details.filter(t => t.critical);
+    if (!critical.length) return [];
+    const criticalIds = new Set(critical.map(t => t.id));
+    const deps = new Map(details.map(t => [t.id, splitDependencies(t.dependencies)]));
+    const children = new Map();
+    for (const task of critical) {
+      for (const dep of deps.get(task.id)) {
+        if (!criticalIds.has(dep)) continue;
+        if (!children.has(dep)) children.set(dep, []);
+        children.get(dep).push(task.id);
+      }
+    }
+    const starts = critical.filter(t => !deps.get(t.id).some(dep => criticalIds.has(dep)));
+    let best = [], bestEnd = -1;
+    for (const start of (starts.length ? starts : critical)) {
+      const chain = [start.id], seen = new Set(chain);
+      let current = start;
+      for (;;) {
+        const next = (children.get(current.id) || [])
+          .map(id => byId.get(id))
+          .filter(t => t && !seen.has(t.id) && t.offset === current.offset + current.duration)
+          .sort((a, b) => (b.offset + b.duration) - (a.offset + a.duration) || a.id.localeCompare(b.id));
+        if (!next.length) break;
+        current = next[0];
+        chain.push(current.id);
+        seen.add(current.id);
+      }
+      const end = current.offset + current.duration;
+      if (chain.length > best.length || (chain.length === best.length && end > bestEnd)) { best = chain; bestEnd = end; }
+    }
+    return best;
+  }
+  function scheduleAnalysis(input, start, excludeWeekends = true, holidays = [], targetFinish = "") {
+    const base = schedule(input, start, excludeWeekends, holidays);
+    const slackBuckets = { critical: 0, tight: 0, loose: 0 };
+    for (const task of base.details) {
+      if (task.slack <= 0) slackBuckets.critical++;
+      else if (task.slack <= 2) slackBuckets.tight++;
+      else slackBuckets.loose++;
+    }
+    const target = String(targetFinish ?? "").trim();
+    let deadlineGapDays = null, onTrack = null, tone = "healthy", lateRisk = [];
+    if (target) {
+      const targetDate = date(target, "目标完成日期");
+      deadlineGapDays = Math.round((targetDate - date(base.finish, "预计完成日期")) / DAY);
+      onTrack = deadlineGapDays >= 0;
+      tone = deadlineGapDays < 0 ? "loss" : deadlineGapDays === 0 ? "thin" : "healthy";
+      lateRisk = base.details.filter(t => date(t.finish, "完成日期") > targetDate).map(t => t.id);
+    }
+    return { ...base, criticalPath: criticalChain(base.details), slackBuckets, targetFinish: target, deadlineGapDays, onTrack, tone, lateRisk };
+  }
+  function formatScheduleBrief(value, lang = "zh") {
+    const en = lang === "en";
+    const critical = value.details.filter(t => t.critical).length;
+    const lines = [
+      en ? "[Schedule brief] Project schedule planner" : "【排程摘要】项目工期排程工具",
+      (en ? "Start: " : "开始日期：") + value.start,
+      (en ? "Expected finish: " : "预计完成：") + value.finish + (value.targetFinish ? (en ? " (target " : "（目标 ") + value.targetFinish + (value.deadlineGapDays === null ? "" : (en ? ", " : "，") + (value.deadlineGapDays < 0 ? (en ? "late " : "逾期 ") + Math.abs(value.deadlineGapDays) + (en ? " days" : " 天") : value.deadlineGapDays === 0 ? (en ? "no buffer" : "无缓冲") : (en ? "early " : "提前 ") + value.deadlineGapDays + (en ? " days" : " 天")) + (en ? ")" : "）")) : ""),
+      (en ? "Duration: " : "总工期：") + value.duration + (en ? " working days" : " 个工作天"),
+      (en ? "Critical path: " : "关键路径：") + (value.criticalPath.length ? value.criticalPath.join(" → ") : (en ? "none" : "无")),
+      (en ? "Critical tasks: " : "关键任务：") + critical + " / " + value.details.length
+    ];
+    return lines.join("\n");
+  }
+  function funnelAnalysis(input) {
+    const base = funnel(input);
+    const rate = (a, b) => (b === 0 ? null : round(a / b * 100));
+    const totals = base.totals;
+    const stageRates = {
+      contactRate: rate(totals.contacted, totals.leads),
+      quoteRate: rate(totals.quoted, totals.contacted),
+      winRate: rate(totals.won, totals.quoted)
+    };
+    const steps = [
+      { key: "contactRate", label: "沟通转化率", labelEn: "Contact rate", rate: stageRates.contactRate },
+      { key: "quoteRate", label: "报价转化率", labelEn: "Quote rate", rate: stageRates.quoteRate },
+      { key: "winRate", label: "成交转化率", labelEn: "Win rate", rate: stageRates.winRate }
+    ].filter(step => step.rate !== null);
+    const bottleneckStage = steps.length ? steps.reduce((low, step) => (step.rate < low.rate ? step : low)) : null;
+    const details = base.details.map(row => ({
+      ...row,
+      averageOrder: row.won === 0 ? null : round(row.amount / row.won),
+      valuePerLead: row.leads === 0 ? null : round(row.amount / row.leads)
+    }));
+    const ranked = details.filter(row => row.valuePerLead !== null)
+      .sort((a, b) => b.valuePerLead - a.valuePerLead || a.segment.localeCompare(b.segment));
+    const bestChannel = ranked.length
+      ? { segment: ranked[0].segment, valuePerLead: ranked[0].valuePerLead, amount: ranked[0].amount, won: ranked[0].won, leads: ranked[0].leads }
+      : null;
+    const tone = totals.won === 0 ? "loss"
+      : (totals.overallRate !== null && totals.overallRate < 5) || (bottleneckStage && bottleneckStage.rate < 25) ? "thin"
+      : "healthy";
+    return { ...base, details, totals: { ...totals, ...stageRates }, stageRates, bottleneckStage, bestChannel, tone };
+  }
+  function formatFunnelBrief(value, currency = "", lang = "zh") {
+    const en = lang === "en";
+    const totals = value.totals;
+    const lines = [
+      en ? "[Funnel recap] Customer funnel analyzer" : "【转化复盘】客户转化分析器",
+      (en ? "Won value: " : "成交金额：") + totals.amount.toFixed(2) + (currency ? " " + currency : ""),
+      (en ? "Average order value: " : "平均客单价：") + (totals.averageOrder === null ? (en ? "n/a" : "—") : totals.averageOrder.toFixed(2)),
+      (en ? "Overall conversion: " : "整体转化率：") + (totals.overallRate === null ? (en ? "n/a" : "—") : totals.overallRate.toFixed(2) + "%"),
+      (en ? "Bottleneck: " : "最弱环节：") + (value.bottleneckStage ? (en ? value.bottleneckStage.labelEn : value.bottleneckStage.label) + " " + value.bottleneckStage.rate.toFixed(2) + "%" : (en ? "n/a" : "—")),
+      (en ? "Best channel: " : "最佳渠道：") + (value.bestChannel ? value.bestChannel.segment + (en ? " (per lead " : "（每条线索 ") + value.bestChannel.valuePerLead.toFixed(2) + (en ? ")" : "）") : (en ? "n/a" : "—"))
+    ];
+    return lines.join("\n");
+  }
+  function timesheetAnalysis(input, filter = {}) {
+    const scope = {
+      project: filter && filter.project ? String(filter.project) : "",
+      person: filter && filter.person ? String(filter.person) : ""
+    };
+    const source = Array.isArray(input) ? input : [];
+    const selected = source.filter(row =>
+      (!scope.project || String(row.project ?? "") === scope.project) &&
+      (!scope.person || String(row.person ?? "") === scope.person));
+    if (!selected.length) throw Error("筛选条件下没有工时记录");
+    const base = timesheets(selected);
+    const grouped = key => {
+      const map = new Map();
+      for (const row of base.details) {
+        const group = map.get(row[key]) || { name: row[key], hours: 0, billableHours: 0, nonBillableHours: 0, amount: 0 };
+        group.hours += row.hours;
+        if (row.billable === "是") { group.billableHours += row.hours; group.amount += row.amount; }
+        else group.nonBillableHours += row.hours;
+        map.set(row[key], group);
+      }
+      return [...map.values()].map(group => ({
+        name: group.name,
+        hours: round(group.hours),
+        billableHours: round(group.billableHours),
+        nonBillableHours: round(group.nonBillableHours),
+        amount: round(group.amount),
+        utilizationRate: group.hours ? round(group.billableHours / group.hours * 100) : null,
+        effectiveRate: group.hours ? round(group.amount / group.hours) : null
+      })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+    };
+    const hours = base.hours, billableHours = base.billableHours, amount = base.amount;
+    const nonBillableHours = round(hours - billableHours);
+    const utilizationRate = hours ? round(billableHours / hours * 100) : null;
+    const effectiveRate = hours ? round(amount / hours) : null;
+    const tone = utilizationRate !== null && utilizationRate >= 60 ? "healthy" : "thin";
+    return {
+      ...base,
+      scope,
+      rows: selected.length,
+      nonBillableHours,
+      utilizationRate,
+      effectiveRate,
+      tone,
+      people: grouped("person"),
+      projects: grouped("project")
+    };
+  }
+  function formatBillingStatement(value, currency = "", lang = "zh") {
+    const en = lang === "en";
+    const scope = [value.scope.project, value.scope.person].filter(Boolean).join(" / ");
+    const lines = [
+      en ? "[Billing statement] Timesheet and service fee calculator" : "【工时对账单】工时与服务费用计算器",
+      (en ? "Scope: " : "范围：") + (scope || (en ? "all records" : "全部记录")),
+      (en ? "Total hours: " : "总工时：") + value.hours.toFixed(2) + (en ? " h" : " 小时"),
+      (en ? "Billable hours: " : "可计费工时：") + value.billableHours.toFixed(2) + (en ? " h" : " 小时") + (value.utilizationRate === null ? "" : (en ? " (" : "（") + (en ? "utilization " : "利用率 ") + value.utilizationRate.toFixed(2) + "%" + (en ? ")" : "）")),
+      (en ? "Non-billable hours: " : "非计费工时：") + value.nonBillableHours.toFixed(2) + (en ? " h" : " 小时"),
+      (en ? "Total fee: " : "合计费用：") + value.amount.toFixed(2) + (currency ? " " + currency : ""),
+      (en ? "Entries:" : "明细：")
+    ];
+    for (const row of value.details) {
+      lines.push(row.date + " · " + row.person + " · " + row.project + " · " + row.hours + (en ? " h" : " 小时") + " × " + row.rate.toFixed(2) + " = " + row.amount.toFixed(2) + (row.billable === "是" ? "" : (en ? " (non-billable)" : "（非计费）")));
+    }
+    return lines.join("\n");
+  }
+  return {aging,cashflow,suppliers,schedule,timesheets,funnel,date,month,splitDependencies,scheduleAnalysis,funnelAnalysis,timesheetAnalysis,formatScheduleBrief,formatFunnelBrief,formatBillingStatement};
 });
